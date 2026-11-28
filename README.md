@@ -10,24 +10,24 @@ RFC 8259 JSON for [Eider](https://github.com/klxdev/eider-lang): an arena-based 
   UTF-8 becomes U+FFFD, so the output is always valid JSON).
 - Numbers keep their exact text; integers that fit in i64 are also values.
 
-- Typed values: JSON is the format for `std/serial` (eider-lang 0.6). A type that is
+- Typed values: JSON is the format for `std/serialization` (eider-lang 0.6). A type that is
   `Serialize` / `Deserialize` goes to JSON with `json.to_bytes(x)` / `json.to_string(x)` and comes
   back with `json.from_bytes(src)` / `json.from_string(s)` (the type to read is the expected
   one). Your records and enums opt in with `@[derive(Serialize, Deserialize)]`;
-  `@[serial(...)]` shapes them for every format and `@[json(...)]` for JSON only:
+  `@[serialization(...)]` shapes them for every format and `@[json(...)]` for JSON only:
 
   ```eider
-  import std.serial
+  import std.serialization
   import json
 
-  @[derive(Serialize, Deserialize), serial(rename_all = "camelCase")]
-  type User = { @[serial(name = "id")] user_id: u64, display_name: String, @[serial(default)] score: i32 }
+  @[derive(Serialize, Deserialize), serialization(rename_all = "camelCase")]
+  type User = { @[serialization(name = "id")] user_id: u64, display_name: String, @[serialization(default)] score: i32 }
 
-  // let r: Result[User, serial.Error] = json.from_string(text)
+  // let r: Result[User, serialization.Error] = json.from_string(text)
   // json.to_string(user)
   ```
 
-  Write `impl serial.Serialize for User { ... }` to replace the derived one. The format itself
+  Write `impl serialization.Serialize for User { ... }` to replace the derived one. The format itself
   is `json.Serializer` and `json.Deserializer` (`json.deserializer(doc, id)` reads part of a
   document that is parsed already).
 

@@ -1,33 +1,33 @@
 import std.bytes
 import std.io
-import std.serial
+import std.serialization
 import json.tests.as_text
 import json
 
 // Derived serialization (`@[derive(Serialize, Deserialize)]`, eider-lang C8.62) through the JSON
-// format, with `@[serial(...)]` for every format and `@[json(...)]` for this one: renames, skips,
+// format, with `@[serialization(...)]` for every format and `@[json(...)]` for this one: renames, skips,
 // defaults, flattening, tags, unknown members, limits and paths in errors. `Custom` has its own
 // impl, which the derived code of its holder uses.
 
-@[derive(Serialize, Deserialize), serial(rename_all = "camelCase")]
+@[derive(Serialize, Deserialize), serialization(rename_all = "camelCase")]
 type User = {
-    @[serial(name = "id")] user_id: u64,
+    @[serialization(name = "id")] user_id: u64,
     display_name: String,
     email: Option[String],
     tags: List[String],
-    @[serial(default)] score: i32,
-    @[serial(skip)] cache: List[u8],
+    @[serialization(default)] score: i32,
+    @[serialization(skip)] cache: List[u8],
     @[json(flatten)] meta: Meta,
     @[json(name = "mail"), toml(name = "email_address")] contact: Option[String],
 }
 
 @[derive(Serialize, Deserialize)]
-type Meta = { created: i64, @[serial(name = "by")] author: String }
+type Meta = { created: i64, @[serialization(name = "by")] author: String }
 
-@[derive(Serialize, Deserialize), serial(tag = "kind", rename_all = "snake_case")]
+@[derive(Serialize, Deserialize), serialization(tag = "kind", rename_all = "snake_case")]
 type Shape =
     | Circle(radius: i64)
-    | @[serial(name = "box")] Rect(w: i64, h: i64)
+    | @[serialization(name = "box")] Rect(w: i64, h: i64)
     | Empty
 
 // no tag key: a variant with fields is a record under its name
@@ -40,7 +40,7 @@ type Plain =
 type Loose = { a: i32, shapes: List[Shape] }
 
 @[derive(Serialize, Deserialize)]
-type Mixed = { f: f64, bytes: serial.Bytes, flags: Map[String, bool] }
+type Mixed = { f: f64, bytes: serialization.Bytes, flags: Map[String, bool] }
 
 @[derive(Serialize, Deserialize)]
 type Inner = { x: i32 }
@@ -53,15 +53,15 @@ type Wrapped = { id: i64, @[json(with = as_text)] big: i64 }
 
 type Custom = { a: i32 }
 
-impl serial.Serialize for Custom {
-    fn serialize[S: serial.Serializer](self, inout s: S) -> Result[(), serial.Error] { s.string("custom".bytes()) }
+impl serialization.Serialize for Custom {
+    fn serialize[S: serialization.Serializer](self, inout s: S) -> Result[(), serialization.Error] { s.string("custom".bytes()) }
 }
 
-impl serial.Deserialize for Custom {
-    fn deserialize[D: serial.Deserializer](d: D) -> Result[Custom, serial.Error] {
+impl serialization.Deserialize for Custom {
+    fn deserialize[D: serialization.Deserializer](d: D) -> Result[Custom, serialization.Error] {
         let t = d.read_string()?
         if bytes.eq(t, "custom".bytes()) { return Ok(Custom(4)) }
-        Err(serial.fail(d, "expected \"custom\""))
+        Err(serialization.fail(d, "expected \"custom\""))
     }
 }
 
@@ -70,34 +70,34 @@ type Holds = { c: Custom, n: i32 }
 
 fn out(b: List[u8]) uses io { io.outln(b) }
 
-fn text(b: Result[List[u8], serial.Error]) -> List[u8] {
+fn text(b: Result[List[u8], serialization.Error]) -> List[u8] {
     match b {
         Ok(x) => x
-        Err(e) => serial.error_text(e)
+        Err(e) => serialization.error_text(e)
     }
 }
 
 fn user(src: str) uses io {
-    let r: Result[User, serial.Error] = json.from_bytes(src.bytes())
+    let r: Result[User, serialization.Error] = json.from_bytes(src.bytes())
     match r {
         Ok(u) => out(text(json.to_bytes(u)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
 }
 
 fn loose(src: str) uses io {
-    let r: Result[Loose, serial.Error] = json.from_bytes(src.bytes())
+    let r: Result[Loose, serialization.Error] = json.from_bytes(src.bytes())
     match r {
         Ok(u) => out(text(json.to_bytes(u)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
 }
 
 fn plain(src: str) uses io {
-    let r: Result[Plain, serial.Error] = json.from_bytes(src.bytes())
+    let r: Result[Plain, serialization.Error] = json.from_bytes(src.bytes())
     match r {
         Ok(u) => out(text(json.to_bytes(u)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
 }
 
@@ -117,27 +117,27 @@ fn main() uses io {
     let mut flags: Map[String, bool] = Map.new()
     flags.insert(String.from("z"), true)
     flags.insert(String.from("a"), false)
-    out(text(json.to_bytes(Mixed(2.5, serial.Bytes("hi".bytes()), flags))))
-    out(text(json.to_bytes(Mixed(1.0e16, serial.Bytes(List.new()), Map.new()))))
-    match json.to_bytes(Mixed(0.0 / 0.0, serial.Bytes(List.new()), Map.new())) {
+    out(text(json.to_bytes(Mixed(2.5, serialization.Bytes("hi".bytes()), flags))))
+    out(text(json.to_bytes(Mixed(1.0e16, serialization.Bytes(List.new()), Map.new()))))
+    match json.to_bytes(Mixed(0.0 / 0.0, serialization.Bytes(List.new()), Map.new())) {
         Ok(_) => print("nan ok?")
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
     print("-- deserialize")
-    let h: Result[Holds, serial.Error] = json.from_bytes("{{\"c\": \"custom\", \"n\": 2}}".bytes())
+    let h: Result[Holds, serialization.Error] = json.from_bytes("{{\"c\": \"custom\", \"n\": 2}}".bytes())
     match h {
         Ok(x) => out(text(json.to_bytes(x)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
     user("{{\"id\": 9, \"displayName\": \"Bob\", \"email\": \"b@x\", \"tags\": [], \"created\": 5, \"by\": \"me\"}}")
     user("{{\"id\": 9, \"displayName\": \"Bob\", \"tags\": [\"x\"], \"score\": -4, \"created\": 5, \"by\": \"me\", \"mail\": \"m@x\"}}")
     loose("{{\"a\": 1, \"extra\": true, \"shapes\": [\"empty\", {{\"kind\": \"circle\", \"radius\": 3}}, {{\"kind\": \"box\", \"w\": 1, \"h\": 2}}]}}")
     plain("\"Dot\"")
     plain("{{\"Line\": {{\"len\": 9}}}}")
-    let m: Result[Mixed, serial.Error] = json.from_bytes("{{\"f\": 3, \"bytes\": \"aGk=\", \"flags\": {{\"x\": true}}}}".bytes())
+    let m: Result[Mixed, serialization.Error] = json.from_bytes("{{\"f\": 3, \"bytes\": \"aGk=\", \"flags\": {{\"x\": true}}}}".bytes())
     match m {
         Ok(x) => out(text(json.to_bytes(x)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
     print("-- errors")
     user("{{\"id\": 9, \"displayName\": \"Bob\", \"tags\": [], \"created\": 5, \"by\": \"me\", \"admin\": true}}")
@@ -157,60 +157,60 @@ fn main() uses io {
     for i in 0..100 { deep.push_str("[") }
     let mut lim = json.limits()
     lim.max_depth = 8
-    let r: Result[List[i64], serial.Error] = json.from_bytes_with(deep.bytes(), lim)
+    let r: Result[List[i64], serialization.Error] = json.from_bytes_with(deep.bytes(), lim)
     match r {
         Ok(_) => print("deep ok?")
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
     print("-- flatten and adapters")
-    let o1: Result[Outer, serial.Error] = json.from_bytes("{{\"name\": \"n\", \"x\": 4}}".bytes())
+    let o1: Result[Outer, serialization.Error] = json.from_bytes("{{\"name\": \"n\", \"x\": 4}}".bytes())
     match o1 {
         Ok(x) => out(text(json.to_bytes(x)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
-    let o2: Result[Outer, serial.Error] = json.from_bytes("{{\"name\": \"n\", \"x\": 4, \"nme\": 1}}".bytes())
+    let o2: Result[Outer, serialization.Error] = json.from_bytes("{{\"name\": \"n\", \"x\": 4, \"nme\": 1}}".bytes())
     match o2 {
         Ok(x) => out(text(json.to_bytes(x)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
     out(text(json.to_bytes(Wrapped(1, 12345678901234))))
-    let w1: Result[Wrapped, serial.Error] = json.from_bytes("{{\"id\": 2, \"big\": \"77\"}}".bytes())
+    let w1: Result[Wrapped, serialization.Error] = json.from_bytes("{{\"id\": 2, \"big\": \"77\"}}".bytes())
     match w1 {
         Ok(x) => out(text(json.to_bytes(x)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
-    let w2: Result[Wrapped, serial.Error] = json.from_bytes("{{\"id\": 2, \"big\": 77}}".bytes())
+    let w2: Result[Wrapped, serialization.Error] = json.from_bytes("{{\"id\": 2, \"big\": 77}}".bytes())
     match w2 {
         Ok(x) => out(text(json.to_bytes(x)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
     print("-- strings")
     match json.to_string(Circle(5)) {
         Ok(s) => print(s)
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
-    let sr: Result[Shape, serial.Error] = json.from_string(String.from("{{\"kind\": \"box\", \"w\": 7, \"h\": 8}}"))
+    let sr: Result[Shape, serialization.Error] = json.from_string(String.from("{{\"kind\": \"box\", \"w\": 7, \"h\": 8}}"))
     match sr {
         Ok(x) => match json.to_string(x) {
             Ok(s) => print(s)
-            Err(e) => out(serial.error_text(e))
+            Err(e) => out(serialization.error_text(e))
         }
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
-    let sb: Result[List[i64], serial.Error] = json.from_string(String.from("[1, x]"))
+    let sb: Result[List[i64], serialization.Error] = json.from_string(String.from("[1, x]"))
     match sb {
         Ok(_) => print("bad ok?")
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
     print("-- part of a parsed document")
     let d = json.parse("{{\"meta\": {{\"created\": 3, \"by\": \"x\"}}}}".bytes()).unwrap()
     let rd = json.deserializer(d, json.field(d, d.root, "meta").unwrap())
-    let mm: Result[Meta, serial.Error] = Meta.deserialize(rd)
+    let mm: Result[Meta, serialization.Error] = Meta.deserialize(rd)
     match mm {
         Ok(v) => out(text(json.to_bytes(v)))
-        Err(e) => out(serial.error_text(e))
+        Err(e) => out(serialization.error_text(e))
     }
-    print(serial.member_name("user_id", "", "camelCase").len())
-    out(serial.member_name("displayName", "", "SCREAMING_SNAKE_CASE"))
-    out(serial.member_name("HTTPServer2", "", "kebab-case"))
+    print(serialization.member_name("user_id", "", "camelCase").len())
+    out(serialization.member_name("displayName", "", "SCREAMING_SNAKE_CASE"))
+    out(serialization.member_name("HTTPServer2", "", "kebab-case"))
 }

@@ -24,14 +24,14 @@
 //! strings of 1 MiB, 100,000 items per container, and no repeated keys (`parse` keeps its
 //! old leniency: no size limits, depth MAX_DEPTH, repeated keys allowed).
 //!
-//! Typed values: this package is the JSON format for `std/serial` (eider-lang #100, #156). A
+//! Typed values: this package is the JSON format for `std/serialization` (eider-lang #100, #156). A
 //! type with `@[derive(Serialize, Deserialize)]`, or your own impls, goes to JSON with
 //! `to_string(x)` / `to_bytes(x)` and comes back with `from_string(s)` / `from_bytes(src)`
 //! (and `from_bytes_with`, to choose the limits); the type to read is the expected one:
-//! `let r: Result[User, serial.Error] = json.from_string(s)`. `Serializer` and `Deserializer`
+//! `let r: Result[User, serialization.Error] = json.from_string(s)`. `Serializer` and `Deserializer`
 //! are the format's two halves, for the traits' generic methods and for reading part of a
 //! document that is parsed already (`T.deserialize(json.deserializer(doc, id))`). They are
-//! shaped by `@[serial(...)]`, which every format reads, and `@[json(...)]` (`name`, `skip`,
+//! shaped by `@[serialization(...)]`, which every format reads, and `@[json(...)]` (`name`, `skip`,
 //! `default`, `rename_all`, `tag`, plus `flatten` and `unknown` for JSON), which wins for this
 //! format. Reading is strict by default: a member no field takes is an error
 //! (`@[json(unknown = "ignore")]` on the type allows them), a missing member is an error unless
@@ -41,7 +41,7 @@
 import core.sys
 import std.bytes
 import std.encoding
-import std.serial
+import std.serialization
 import std.strings
 import std.time
 
@@ -852,10 +852,10 @@ impl Writer {
     }
 }
 
-// ---- typed values: the format for std/serial
+// ---- typed values: the format for std/serialization
 
-/// A JSON writer for `serial.Serialize` (`to_bytes`, `to_string`): the format named "json". A
-/// `serial` record is an object, a map too, a list an array, an absent option `null`, bytes a
+/// A JSON writer for `serialization.Serialize` (`to_bytes`, `to_string`): the format named "json". A
+/// `serialization` record is an object, a map too, a list an array, an absent option `null`, bytes a
 /// base64 string, a time an RFC 3339 string; a variant without fields is its name, one with
 /// fields an object under its name (`{"Circle": {"r": 2}}`), or with a tag key an object that
 /// starts with it (`{"kind": "Circle", "r": 2}`). `frames` has what each open record or variant
@@ -865,63 +865,63 @@ pub type Serializer = { w: Writer, merge: bool, frames: List[u8] }
 
 pub fn serializer() -> Serializer { Serializer(writer(), false, List.new()) }
 
-impl serial.Serializer for Serializer {
+impl serialization.Serializer for Serializer {
     fn format(self) -> str { "json" }
-    fn bool(inout self, v: bool) -> Result[(), serial.Error] {
+    fn bool(inout self, v: bool) -> Result[(), serialization.Error] {
         self.w.bool(v)
         Ok(())
     }
-    fn int(inout self, v: i64) -> Result[(), serial.Error] {
+    fn int(inout self, v: i64) -> Result[(), serialization.Error] {
         self.w.int(v)
         Ok(())
     }
-    fn uint(inout self, v: u64) -> Result[(), serial.Error] {
+    fn uint(inout self, v: u64) -> Result[(), serialization.Error] {
         self.w.uint(v)
         Ok(())
     }
-    fn float(inout self, v: f64) -> Result[(), serial.Error] {
-        if v != v || v - v != 0.0 { return Err(serial.error("JSON has no NaN or infinity")) }
+    fn float(inout self, v: f64) -> Result[(), serialization.Error] {
+        if v != v || v - v != 0.0 { return Err(serialization.error("JSON has no NaN or infinity")) }
         self.w.sep()
         bytes.append(inout self.w.out, v.to_string().bytes())
         Ok(())
     }
-    fn string(inout self, v: List[u8]) -> Result[(), serial.Error] {
+    fn string(inout self, v: List[u8]) -> Result[(), serialization.Error] {
         self.w.string(v)
         Ok(())
     }
-    fn bytes(inout self, v: List[u8]) -> Result[(), serial.Error] {
+    fn bytes(inout self, v: List[u8]) -> Result[(), serialization.Error] {
         self.w.string(encoding.base64(v).bytes())
         Ok(())
     }
-    fn time(inout self, v: time.DateTime) -> Result[(), serial.Error] {
+    fn time(inout self, v: time.DateTime) -> Result[(), serialization.Error] {
         self.w.string(v.rfc3339().bytes())
         Ok(())
     }
-    fn none(inout self) -> Result[(), serial.Error] {
+    fn none(inout self) -> Result[(), serialization.Error] {
         self.w.null_value()
         Ok(())
     }
-    fn begin_list(inout self, len: usize) -> Result[(), serial.Error] {
+    fn begin_list(inout self, len: usize) -> Result[(), serialization.Error] {
         self.w.begin_array()
         Ok(())
     }
-    fn end_list(inout self) -> Result[(), serial.Error] {
+    fn end_list(inout self) -> Result[(), serialization.Error] {
         self.w.end_array()
         Ok(())
     }
-    fn begin_map(inout self, len: usize) -> Result[(), serial.Error] {
+    fn begin_map(inout self, len: usize) -> Result[(), serialization.Error] {
         self.w.begin_object()
         Ok(())
     }
-    fn key(inout self, k: List[u8]) -> Result[(), serial.Error] {
+    fn key(inout self, k: List[u8]) -> Result[(), serialization.Error] {
         self.w.key(k)
         Ok(())
     }
-    fn end_map(inout self) -> Result[(), serial.Error] {
+    fn end_map(inout self) -> Result[(), serialization.Error] {
         self.w.end_object()
         Ok(())
     }
-    fn begin_record(inout self, len: usize) -> Result[(), serial.Error] {
+    fn begin_record(inout self, len: usize) -> Result[(), serialization.Error] {
         if self.merge {
             self.merge = false
             self.frames.push(1)
@@ -931,17 +931,17 @@ impl serial.Serializer for Serializer {
         }
         Ok(())
     }
-    fn field(inout self, name: List[u8]) -> Result[(), serial.Error] {
+    fn field(inout self, name: List[u8]) -> Result[(), serialization.Error] {
         self.w.key(name)
         Ok(())
     }
-    fn end_record(inout self) -> Result[(), serial.Error] {
+    fn end_record(inout self) -> Result[(), serialization.Error] {
         let f = self.frames[self.frames.len() - 1].copy()
         self.frames.pop()
         if f == 0 { self.w.end_object() }
         Ok(())
     }
-    fn begin_variant(inout self, name: List[u8], tag: List[u8], len: usize) -> Result[(), serial.Error] {
+    fn begin_variant(inout self, name: List[u8], tag: List[u8], len: usize) -> Result[(), serialization.Error] {
         self.w.begin_object()
         if tag.len() > 0 {
             self.w.key(tag)
@@ -954,20 +954,20 @@ impl serial.Serializer for Serializer {
         }
         Ok(())
     }
-    fn end_variant(inout self) -> Result[(), serial.Error] {
+    fn end_variant(inout self) -> Result[(), serialization.Error] {
         let f = self.frames[self.frames.len() - 1].copy()
         self.frames.pop()
         if f == 3 { self.w.end_object() }
         self.w.end_object()
         Ok(())
     }
-    fn merge_next(inout self) -> Result[(), serial.Error] {
+    fn merge_next(inout self) -> Result[(), serialization.Error] {
         self.merge = true
         Ok(())
     }
 }
 
-/// A cursor on node `node` of a parsed document, for `serial.Deserialize`: the format named
+/// A cursor on node `node` of a parsed document, for `serialization.Deserialize`: the format named
 /// "json". `path` is the path to the node (`items[3].qty`).
 pub type Deserializer = { doc: Doc, node: u32, path: List[u8] }
 
@@ -982,99 +982,99 @@ fn is_float_text(t: List[u8]) -> bool {
     false
 }
 
-impl serial.Deserializer for Deserializer {
+impl serialization.Deserializer for Deserializer {
     fn format(self) -> str { "json" }
     fn path(self) -> List[u8] { self.path.copy() }
-    fn kind(self) -> serial.Kind {
+    fn kind(self) -> serialization.Kind {
         let k = kind(self.doc, self.node)
-        if k == NULL { return serial.KNull }
-        if k == BOOL { return serial.KBool }
+        if k == NULL { return serialization.KNull }
+        if k == BOOL { return serialization.KBool }
         if k == NUMBER {
             let t = num_text(self.doc, self.node).unwrap_or(List.new())
-            if is_float_text(t) { return serial.KFloat }
-            return serial.KInt
+            if is_float_text(t) { return serialization.KFloat }
+            return serialization.KInt
         }
-        if k == STRING { return serial.KStr }
-        if k == ARRAY { return serial.KList }
-        serial.KMap
+        if k == STRING { return serialization.KStr }
+        if k == ARRAY { return serialization.KList }
+        serialization.KMap
     }
-    fn read_bool(self) -> Result[bool, serial.Error] {
+    fn read_bool(self) -> Result[bool, serialization.Error] {
         match as_bool(self.doc, self.node) {
             Some(b) => Ok(b)
-            None => Err(serial.expected(self, "a boolean"))
+            None => Err(serialization.expected(self, "a boolean"))
         }
     }
-    fn read_i64(self) -> Result[i64, serial.Error] {
-        if kind(self.doc, self.node) != NUMBER { return Err(serial.expected(self, "an integer")) }
+    fn read_i64(self) -> Result[i64, serialization.Error] {
+        if kind(self.doc, self.node) != NUMBER { return Err(serialization.expected(self, "an integer")) }
         let t = num_text(self.doc, self.node).unwrap_or(List.new())
-        if is_float_text(t) { return Err(serial.expected(self, "an integer")) }
+        if is_float_text(t) { return Err(serialization.expected(self, "an integer")) }
         match as_int(self.doc, self.node) {
             Some(v) => Ok(v)
-            None => Err(serial.fail(self, "the number is out of range"))
+            None => Err(serialization.fail(self, "the number is out of range"))
         }
     }
-    fn read_u64(self) -> Result[u64, serial.Error] {
-        if kind(self.doc, self.node) != NUMBER { return Err(serial.expected(self, "an integer")) }
+    fn read_u64(self) -> Result[u64, serialization.Error] {
+        if kind(self.doc, self.node) != NUMBER { return Err(serialization.expected(self, "an integer")) }
         let t = num_text(self.doc, self.node).unwrap_or(List.new())
-        if is_float_text(t) { return Err(serial.expected(self, "an integer")) }
+        if is_float_text(t) { return Err(serialization.expected(self, "an integer")) }
         match bytes.parse_u64(t) {
             Some(v) => Ok(v)
-            None => Err(serial.fail(self, "the number is out of range"))
+            None => Err(serialization.fail(self, "the number is out of range"))
         }
     }
-    fn read_f64(self) -> Result[f64, serial.Error] {
-        if kind(self.doc, self.node) != NUMBER { return Err(serial.expected(self, "a number")) }
+    fn read_f64(self) -> Result[f64, serialization.Error] {
+        if kind(self.doc, self.node) != NUMBER { return Err(serialization.expected(self, "a number")) }
         let t = num_text(self.doc, self.node).unwrap_or(List.new())
         match String.from_bytes(t) {
             Ok(s) => match strings.parse_f64(s) {
                 Ok(v) => Ok(v)
-                Err(_) => Err(serial.fail(self, "the number is out of range"))
+                Err(_) => Err(serialization.fail(self, "the number is out of range"))
             }
-            Err(_) => Err(serial.fail(self, "not a number"))
+            Err(_) => Err(serialization.fail(self, "not a number"))
         }
     }
-    fn read_string(self) -> Result[List[u8], serial.Error] {
+    fn read_string(self) -> Result[List[u8], serialization.Error] {
         match as_str(self.doc, self.node) {
             Some(s) => Ok(s)
-            None => Err(serial.expected(self, "a string"))
+            None => Err(serialization.expected(self, "a string"))
         }
     }
-    fn read_bytes(self) -> Result[List[u8], serial.Error] {
+    fn read_bytes(self) -> Result[List[u8], serialization.Error] {
         match as_str(self.doc, self.node) {
             Some(s) => match encoding.unbase64(s) {
                 Ok(b) => Ok(b)
-                Err(_) => Err(serial.fail(self, "not base64 text"))
+                Err(_) => Err(serialization.fail(self, "not base64 text"))
             }
-            None => Err(serial.expected(self, "a base64 string"))
+            None => Err(serialization.expected(self, "a base64 string"))
         }
     }
-    fn read_time(self) -> Result[time.DateTime, serial.Error] {
+    fn read_time(self) -> Result[time.DateTime, serialization.Error] {
         match as_str(self.doc, self.node) {
             Some(s) => match time.parse_rfc3339(s) {
                 Ok(t) => Ok(t)
-                Err(m) => Err(serial.error_at(self.path.copy(), m.bytes()))
+                Err(m) => Err(serialization.error_at(self.path.copy(), m.bytes()))
             }
-            None => Err(serial.expected(self, "an RFC 3339 time"))
+            None => Err(serialization.expected(self, "an RFC 3339 time"))
         }
     }
     fn len(self) -> usize { len(self.doc, self.node) as usize }
-    fn at(self, i: usize) -> Result[Deserializer, serial.Error] {
+    fn at(self, i: usize) -> Result[Deserializer, serialization.Error] {
         match at(self.doc, self.node, i as u32) {
-            Some(id) => Ok(Deserializer(self.doc, id, serial.path_index(self.path, i)))
-            None => Err(serial.fail(self, "no such element"))
+            Some(id) => Ok(Deserializer(self.doc, id, serialization.path_index(self.path, i)))
+            None => Err(serialization.fail(self, "no such element"))
         }
     }
     fn get(self, key: List[u8]) -> Option[Deserializer] {
         if kind(self.doc, self.node) != OBJECT { return None }
         match get(self.doc, self.node, key.copy()) {
-            Some(id) => Some(Deserializer(self.doc, id, serial.path_field(self.path, key)))
+            Some(id) => Some(Deserializer(self.doc, id, serialization.path_field(self.path, key)))
             None => None
         }
     }
     fn key_at(self, i: usize) -> List[u8] { key_text(self.doc, self.node, i as u32) }
     fn value_at(self, i: usize) -> Deserializer {
         let id = val_at(self.doc, self.node, i as u32).unwrap_or(0)
-        Deserializer(self.doc, id, serial.path_field(self.path, key_text(self.doc, self.node, i as u32)))
+        Deserializer(self.doc, id, serialization.path_field(self.path, key_text(self.doc, self.node, i as u32)))
     }
 }
 
@@ -1090,32 +1090,32 @@ fn key_text(d: Doc, obj: u32, i: u32) -> List[u8] {
 }
 
 /// `x` as compact JSON text.
-pub fn to_bytes[T: serial.Serialize](x: T) -> Result[List[u8], serial.Error] {
+pub fn to_bytes[T: serialization.Serialize](x: T) -> Result[List[u8], serialization.Error] {
     let mut s = serializer()
     x.serialize(inout s)?
     Ok(s.w.out)
 }
 
 /// `x` as compact JSON text, as a `String`.
-pub fn to_string[T: serial.Serialize](x: T) -> Result[String, serial.Error] {
+pub fn to_string[T: serialization.Serialize](x: T) -> Result[String, serialization.Error] {
     let b = to_bytes(x)?
     match String.from_bytes(b) {
         Ok(s) => Ok(s)
-        Err(_) => Err(serial.error("the text has a NUL character"))
+        Err(_) => Err(serialization.error("the text has a NUL character"))
     }
 }
 
 /// The value of type T in the JSON text `src`, parsed within `limits()` (repeated keys are
 /// errors).
-pub fn from_bytes[T: serial.Deserialize](src: List[u8]) -> Result[T, serial.Error] { from_bytes_with(src, limits()) }
+pub fn from_bytes[T: serialization.Deserialize](src: List[u8]) -> Result[T, serialization.Error] { from_bytes_with(src, limits()) }
 
 /// The value of type T in the JSON text `s` (`from_bytes(s.bytes())`).
-pub fn from_string[T: serial.Deserialize](s: String) -> Result[T, serial.Error] { from_bytes(s.bytes()) }
+pub fn from_string[T: serialization.Deserialize](s: String) -> Result[T, serialization.Error] { from_bytes(s.bytes()) }
 
-pub fn from_bytes_with[T: serial.Deserialize](src: List[u8], lim: Limits) -> Result[T, serial.Error] {
+pub fn from_bytes_with[T: serialization.Deserialize](src: List[u8], lim: Limits) -> Result[T, serialization.Error] {
     let d = match parse_with(src, lim) {
         Ok(x) => x
-        Err(e) => { return Err(serial.error_at(List.new(), error_text(e))) }
+        Err(e) => { return Err(serialization.error_at(List.new(), error_text(e))) }
     }
     T.deserialize(deserializer(d, d.root))
 }
