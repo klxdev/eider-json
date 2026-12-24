@@ -79,3 +79,7 @@ when it is next to it (`scripts/check-tools.sh`).
 follows the Eider toolchain it goes with (`eider = "0.10"`) and its PATCH is its own;
 CHANGELOG.md lists the releases. A release is tagged `v<version>`, which is what
 `version = "..."` in a dependent's `eider.toml` resolves to.
+
+## Licence
+
+Copyright 2026 klxdev. Licensed under the [Apache License, Version 2.0](LICENSE).
